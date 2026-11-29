@@ -255,18 +255,39 @@ def transcript(H,key,vid):
         except Exception as e: print("gemini watch",vid,m,str(e)[:80])
     return ""
 
+def is_short(v):
+    import re as _r
+    m=_r.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?",(v.get("contentDetails") or {}).get("duration","") or "")
+    if not m: return False
+    sec=int(m.group(1) or 0)*3600+int(m.group(2) or 0)*60+int(m.group(3) or 0)
+    return 0<sec<=180
+
 def auto(H,key):
     import base64, thumb
     FORCE=os.environ.get("FORCE_THUMB","")=="1"
     PUB=os.environ.get("PUBLISH","0")=="1"; DOTHUMB=os.environ.get("THUMB","0")=="1" or FORCE
-    vids=all_videos(H); full=[]
-    for k in range(0,len(vids),50):
-        full+=http(Y+"videos?part=snippet,status&id="+",".join(v["id"] for v in vids[k:k+50]),headers=H)["items"]
+    try:
+        vids=all_videos(H); full=[]
+        for k in range(0,len(vids),50):
+            full+=http(Y+"videos?part=snippet,status,contentDetails&id="+",".join(v["id"] for v in vids[k:k+50]),headers=H)["items"]
+    except Exception as e:
+        print("list failed (quota?), exit",e); return
     un=[v for v in full if v["status"]["privacyStatus"]=="unlisted" and v["status"].get("uploadStatus") in ("processed","uploaded",None)]
+    for v in un:
+        if is_short(v): print("SHORT",v["id"],v["contentDetails"].get("duration"))
     print("uploads",len(vids),"unlisted",len(un))
     if not un: return
     log=json.load(open(ALOG)) if os.path.exists(ALOG) else {"items":[]}
     done={x["id"] for x in log["items"] if x.get("seo")=="done"}
+    for v in [v for v in un if v["id"] in done and is_short(v)]:
+        try:
+            st=v["status"]; st2={"privacyStatus":"public","embeddable":st.get("embeddable",True),"publicStatsViewable":st.get("publicStatsViewable",True)}
+            if "selfDeclaredMadeForKids" in st: st2["selfDeclaredMadeForKids"]=st["selfDeclaredMadeForKids"]
+            http(Y+"videos?part=status",{"id":v["id"],"status":st2},H,method="PUT"); print("short made public",v["id"])
+            for x in log["items"]:
+                if x["id"]==v["id"]: x["status"]="public"; x["kind"]="short"
+        except Exception as e: print("short public fail",v["id"],e)
+    json.dump(log,open(ALOG,"w"),ensure_ascii=False,indent=0)
     un=[v for v in un if v["id"] not in done]; print("new unlisted to SEO",len(un))
     if not un: return
     pl=playlists(H); names=list(pl.keys())
@@ -305,7 +326,8 @@ def auto(H,key):
         sn2={"title":entry["title"],"categoryId":s["categoryId"],"description":((o.get("description") or d).strip()+tail)[:4900],"tags":tags}
         for k in("defaultLanguage","defaultAudioLanguage"):
             if s.get(k): sn2[k]=s[k]
-        st=v["status"]; st2={"privacyStatus":"public" if PUB else st["privacyStatus"],"embeddable":st.get("embeddable",True),"publicStatsViewable":st.get("publicStatsViewable",True)}
+        SH=is_short(v); entry["kind"]="short" if SH else "long"
+        st=v["status"]; st2={"privacyStatus":"public" if (PUB or SH) else st["privacyStatus"],"embeddable":st.get("embeddable",True),"publicStatsViewable":st.get("publicStatsViewable",True)}
         if "selfDeclaredMadeForKids" in st: st2["selfDeclaredMadeForKids"]=st["selfDeclaredMadeForKids"]
         try:
             for _a in range(3):
