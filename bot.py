@@ -49,7 +49,7 @@ def main():
             except Exception: vids[vid]=""
         o=ask(key,s["textDisplay"],vids.get(vid,""))
         if not o: continue
-        item={"id":t["id"],"author":s.get("authorDisplayName",""),"text":s["textDisplay"],"video":vids.get(vid,""),"videoId":vid,
+        item={"id":t["id"],"author":"","text":"","video":vids.get(vid,""),"videoId":vid,
               "time":s.get("publishedAt",""),"sentiment":o["sentiment"],"reply":"","status":"skipped"}
         if replied: item["status"]="already-replied"
         elif o.get("reply") and n<MAXREPLY:
@@ -59,6 +59,7 @@ def main():
             except Exception as e: print("reply fail",e); continue
         elif o.get("reply"): continue  # over limit, try next run
         new.append(item); seen.add(t["id"]); time.sleep(1)
+    for i in st["items"]: i["author"]="";i["text"]=""
     st["items"]=(new+st["items"])[:2000]; st["updated"]=time.strftime("%Y-%m-%d %H:%M UTC",time.gmtime())
     json.dump(st,open(STATE,"w"),ensure_ascii=False,indent=0)
     print("replied",n)
