@@ -1,0 +1,23 @@
+name: copy-watch
+on:
+  schedule: [{cron: "17 1 * * 1"}]
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: {group: copywatch, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: look for re-uploads
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          python3 copywatch.py || echo failed
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add docs/copies.json 2>/dev/null || true
+          git commit -qm "copy watch" || true
+          for k in 1 2 3 4 5; do git pull -q --rebase -X theirs && git push -q && break; sleep 7; done
