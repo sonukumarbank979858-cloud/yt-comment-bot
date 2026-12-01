@@ -262,7 +262,8 @@ def is_short(v):
     sec=int(m.group(1) or 0)*3600+int(m.group(2) or 0)*60+int(m.group(3) or 0)
     return 0<sec<=180
 
-def auto(H,key):
+def _auto_u(H,key):
+    global FULL
     import base64, thumb
     FORCE=os.environ.get("FORCE_THUMB","")=="1"
     PUB=os.environ.get("PUBLISH","0")=="1"; DOTHUMB=os.environ.get("THUMB","0")=="1" or FORCE
@@ -272,6 +273,7 @@ def auto(H,key):
             full+=http(Y+"videos?part=snippet,status,contentDetails&id="+",".join(v["id"] for v in vids[k:k+50]),headers=H)["items"]
     except Exception as e:
         print("list failed (quota?), exit",e); return
+    FULL=full
     un=[v for v in full if v["status"]["privacyStatus"]=="unlisted" and v["status"].get("uploadStatus") in ("processed","uploaded",None)]
     for v in un:
         if is_short(v): print("SHORT",v["id"],v["contentDetails"].get("duration"))
@@ -347,8 +349,61 @@ def auto(H,key):
             if "quota" in b_.lower(): print("quota hit, stop"); break
         if entry.get("status")!="fail": entry["seo"]="done"
         print("AUTO",json.dumps(entry,ensure_ascii=False))
-        log["items"].insert(0,entry); log["items"]=log["items"][:500]; log["updated"]=entry["time"]
+        log["items"].insert(0,entry); log["items"]=log["items"][:800]; log["updated"]=entry["time"]
         json.dump(log,open(ALOG,"w"),ensure_ascii=False,indent=0)
+
+FULL=None
+TP="""Smart Exam Academy (प्रतियोगी/बोर्ड/यूनिवर्सिटी परीक्षा की पढ़ाई का YouTube चैनल) की public वीडियो के लिए tags और playlist चुनो।
+Title: «{t}»
+Description: «{d}»
+मौजूदा playlists: {pl}
+1) 15-25 SEO tags: हिंदी और English दोनों, विषय, अध्याय, परीक्षा (SSC, Railway, Bank, Board आदि जो सही हों), वीडियो से जुड़े ही; कोई झूठा या असंबंधित tag नहीं।
+2) playlist: मौजूदा में से सबसे सही नाम बिल्कुल वैसा ही; कोई सही न हो तो नया छोटा साफ़ नाम।
+सिर्फ़ JSON: {{"tags":["..."],"playlist":"..."}}"""
+FILLDAY=int(os.environ.get("FILLDAY","30"))
+
+def fill_public(H,key,full):
+    log=json.load(open(ALOG)) if os.path.exists(ALOG) else {"items":[]}
+    today=time.strftime("%Y-%m-%d",time.gmtime())
+    filled={x["id"] for x in log["items"] if x.get("fill")=="done"}
+    left=FILLDAY-sum(1 for x in log["items"] if x.get("fill")=="done" and x["time"].startswith(today))
+    if left<=0: print("fill: daily cap reached"); return
+    try: pl=playlists(H)
+    except Exception as e: print("fill: playlists failed",e); return
+    inpl={vid for v in pl.values() for vid in v["videos"]}; names=list(pl.keys())
+    todo=[v for v in full if v["status"]["privacyStatus"]=="public" and v["id"] not in filled and (not v["snippet"].get("tags") or v["id"] not in inpl)]
+    print("fill: public needing tags/playlist",len(todo),"cap left",left)
+    for v in todo[:min(left,8)]:
+        s=v["snippet"]; entry={"id":v["id"],"title":s["title"],"time":time.strftime("%Y-%m-%d %H:%M UTC",time.gmtime()),"kind":"public-fill","status":"public"}
+        o=g(key,TP.format(t=s["title"],d=s.get("description","")[:2500],pl=json.dumps(names,ensure_ascii=False))) or {}
+        try:
+            if not s.get("tags") and o.get("tags"):
+                tags=[];tot=0
+                for t in o["tags"]:
+                    t=str(t).strip().replace("<","").replace(">","")
+                    if not t or tot+len(t)+2>480: continue
+                    tags.append(t); tot+=len(t)+2
+                sn2={"title":s["title"],"categoryId":s["categoryId"],"description":s.get("description",""),"tags":tags}
+                for k in("defaultLanguage","defaultAudioLanguage"):
+                    if s.get(k): sn2[k]=s[k]
+                http(Y+"videos?part=snippet",{"id":v["id"],"snippet":sn2},H,method="PUT"); entry["tags"]=len(tags)
+            p=(o.get("playlist") or "").strip()[:140]
+            if p and v["id"] not in inpl:
+                if p not in pl:
+                    r_=http(Y+"playlists?part=snippet,status",{"snippet":{"title":p},"status":{"privacyStatus":"public"}},H); pl[p]={"id":r_["id"],"videos":set()}; names.append(p)
+                http(Y+"playlistItems?part=snippet",{"snippet":{"playlistId":pl[p]["id"],"resourceId":{"kind":"youtube#video","videoId":v["id"]}}},H); pl[p]["videos"].add(v["id"]); inpl.add(v["id"]); entry["playlist"]=p
+            entry["fill"]="done"
+        except Exception as e:
+            b_=getattr(e,"read",lambda:b"")()[:300].decode("utf8","ignore"); print("fill fail",v["id"],e,b_)
+            if "quota" in b_.lower(): print("quota hit, stop fill"); break
+            continue
+        print("FILL",json.dumps(entry,ensure_ascii=False))
+        log["items"].insert(0,entry); log["items"]=log["items"][:800]
+        json.dump(log,open(ALOG,"w"),ensure_ascii=False,indent=0)
+
+def auto(H,key):
+    _auto_u(H,key)
+    if FULL: fill_public(H,key,FULL)
 
 if __name__=="__main__":
     H={"Authorization":"Bearer "+token()}
