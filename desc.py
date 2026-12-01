@@ -325,7 +325,7 @@ def _auto_u(H,key):
             if tot+len(t)+2>480: break
             tags.append(t); tot+=len(t)+2
         tail=("\n\n"+(LINE+"\n" if LINE else "")+LINK) if LINK else ""
-        sn2={"title":entry["title"],"categoryId":s["categoryId"],"description":((o.get("description") or d).strip()+tail)[:4900],"tags":tags}
+        sn2={"title":entry["title"],"categoryId":"27","description":((o.get("description") or d).strip()+tail)[:4900],"tags":tags}
         for k in("defaultLanguage","defaultAudioLanguage"):
             if s.get(k): sn2[k]=s[k]
         SH=is_short(v); entry["kind"]="short" if SH else "long"
@@ -371,22 +371,27 @@ def fill_public(H,key,full):
     try: pl=playlists(H)
     except Exception as e: print("fill: playlists failed",e); return
     inpl={vid for v in pl.values() for vid in v["videos"]}; names=list(pl.keys())
-    todo=[v for v in full if v["status"]["privacyStatus"]=="public" and v["id"] not in filled and (not v["snippet"].get("tags") or v["id"] not in inpl)]
+    todo=[v for v in full if v["status"]["privacyStatus"]=="public" and v["id"] not in filled and (not v["snippet"].get("tags") or v["id"] not in inpl or v["snippet"].get("categoryId")!="27")]
     print("fill: public needing tags/playlist",len(todo),"cap left",left)
     for v in todo[:min(left,8)]:
         s=v["snippet"]; entry={"id":v["id"],"title":s["title"],"time":time.strftime("%Y-%m-%d %H:%M UTC",time.gmtime()),"kind":"public-fill","status":"public"}
-        o=g(key,TP.format(t=s["title"],d=s.get("description","")[:2500],pl=json.dumps(names,ensure_ascii=False))) or {}
+        need=(not s.get("tags")) or v["id"] not in inpl
+        o=(g(key,TP.format(t=s["title"],d=s.get("description","")[:2500],pl=json.dumps(names,ensure_ascii=False))) or {}) if need else {}
         try:
-            if not s.get("tags") and o.get("tags"):
-                tags=[];tot=0
+            tags=s.get("tags") or []
+            if not tags and o.get("tags"):
+                tot=0
                 for t in o["tags"]:
                     t=str(t).strip().replace("<","").replace(">","")
                     if not t or tot+len(t)+2>480: continue
                     tags.append(t); tot+=len(t)+2
-                sn2={"title":s["title"],"categoryId":s["categoryId"],"description":s.get("description",""),"tags":tags}
+                entry["tags"]=len(tags)
+            if tags!=(s.get("tags") or []) or s.get("categoryId")!="27":
+                sn2={"title":s["title"],"categoryId":"27","description":s.get("description","")}
+                if tags: sn2["tags"]=tags
                 for k in("defaultLanguage","defaultAudioLanguage"):
                     if s.get(k): sn2[k]=s[k]
-                http(Y+"videos?part=snippet",{"id":v["id"],"snippet":sn2},H,method="PUT"); entry["tags"]=len(tags)
+                http(Y+"videos?part=snippet",{"id":v["id"],"snippet":sn2},H,method="PUT"); entry["category"]="Education"
             p=(o.get("playlist") or "").strip()[:140]
             if p and v["id"] not in inpl:
                 if p not in pl:
