@@ -1,4 +1,4 @@
-import os, json, time, urllib.request, urllib.parse
+import re, os, json, time, urllib.request, urllib.parse
 CH="UCIu3HhyaYVGtkuFo0wJCyow"
 STATE="docs/comments.json"; MAXREPLY=int(os.environ.get("MAXREPLY","15"))
 def http(url, data=None, headers={}, method=None):
@@ -31,6 +31,16 @@ def ask(key,c,v):
             if o.get("sentiment") in("good","negative","average"): return o
         except Exception as e: print("gemini",m,e)
     return None
+import hashlib
+APP=os.environ.get("APP_LINK","https://indusapp.store/o7qt4srh")
+def hid(x): return hashlib.sha256(("sea-salt-"+x).encode()).hexdigest()[:16]
+def compose(name,ans,first):
+    name=(name or "").lstrip("@").strip()
+    name=re.sub(r"-[a-z0-9]{3,}$","",name) if name else ""
+    hi=f"नमस्ते {name} जी 🙏" if name else "नमस्ते 🙏"
+    r=f"{hi} मैं सोनू कुमार, Smart Exam Academy से।\n{ans.strip()}"
+    if first: r+=f"\nपढ़ाई में कोई भी दिक़्क़त हो तो हमारा ऐप डाउनलोड करें, वहाँ नोट्स और MCQ आसान भाषा में मिलेंगे:\n📱 {APP}"
+    return r+"\nपढ़ाई जारी रखें! 📚"
 def main():
     st=json.load(open(STATE)) if os.path.exists(STATE) else {"items":[]}
     seen={i["id"] for i in st["items"]}
@@ -54,8 +64,11 @@ def main():
         if replied: item["status"]="already-replied"
         elif o.get("reply") and n<MAXREPLY:
             try:
-                http("https://www.googleapis.com/youtube/v3/comments?part=snippet",{"snippet":{"parentId":t["id"],"textOriginal":o["reply"]}},H)
-                item["reply"]=o["reply"]; item["status"]="replied"; n+=1
+                au=hid(s.get("authorChannelId",{}).get("value","") or s.get("authorDisplayName",""))
+                linked=set(st.get("linked",[])); txt=compose(s.get("authorDisplayName",""),o["reply"],au not in linked)
+                http("https://www.googleapis.com/youtube/v3/comments?part=snippet",{"snippet":{"parentId":t["id"],"textOriginal":txt}},H)
+                linked.add(au); st["linked"]=sorted(linked)
+                item["reply"]=txt; item["status"]="replied"; n+=1
             except Exception as e: print("reply fail",e); continue
         elif o.get("reply"): continue  # over limit, try next run
         new.append(item); seen.add(t["id"]); time.sleep(1)
