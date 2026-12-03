@@ -410,6 +410,31 @@ def auto(H,key):
     _auto_u(H,key)
     if FULL: fill_public(H,key,FULL)
 
+def link_add(H):
+    if not LINK: sys.exit("LINK missing")
+    key=LINK.split("//")[-1].rstrip("/")
+    vids=all_videos(H); n=0; skip=0; LOG="docs/link_log.json"
+    lg=json.load(open(LOG)) if os.path.exists(LOG) else {"done":{}}
+    for v in vids:
+        s=v["snippet"]; d=s.get("description","")
+        if key in d: skip+=1; continue
+        if n>=MAXAPPLY: break
+        tail="\n\n"+(LINE+"\n" if LINE else "")+LINK
+        nd=(d.rstrip()[:5000-len(tail)-5]+tail).strip()
+        sn={"title":s["title"],"categoryId":s.get("categoryId","27"),"description":nd}
+        if s.get("tags"): sn["tags"]=s["tags"]
+        for k in("defaultLanguage","defaultAudioLanguage"):
+            if s.get(k): sn[k]=s[k]
+        try:
+            http(Y+"videos?part=snippet",{"id":v["id"],"snippet":sn},H,method="PUT"); n+=1
+            lg["done"][v["id"]]=time.strftime("%Y-%m-%d %H:%M UTC",time.gmtime())
+        except Exception as e:
+            b_=getattr(e,"read",lambda:b"")()[:300].decode("utf8","ignore"); print("link fail",v["id"],e,b_)
+            if "quota" in b_.lower(): break
+    lg["total"]=len(vids); lg["withLink"]=skip+n; lg["updated"]=time.strftime("%Y-%m-%d %H:%M UTC",time.gmtime())
+    json.dump(lg,open(LOG,"w"),indent=0)
+    print("link added",n,"already",skip,"total",len(vids))
+
 if __name__=="__main__":
     H={"Authorization":"Bearer "+token()}
-    {"preview":lambda:preview(H,gemini_key()),"apply":lambda:apply(H),"seo_preview":lambda:seo_preview(H,gemini_key()),"seo_apply":lambda:seo_apply(H),"seo_verify":lambda:seo_verify(H),"auto":lambda:auto(H,gemini_key()),"seo_all":lambda:(seo_preview(H,gemini_key()),seo_apply(H))}[MODE]()
+    {"preview":lambda:preview(H,gemini_key()),"apply":lambda:apply(H),"seo_preview":lambda:seo_preview(H,gemini_key()),"seo_apply":lambda:seo_apply(H),"seo_verify":lambda:seo_verify(H),"auto":lambda:auto(H,gemini_key()),"link":lambda:link_add(H),"seo_all":lambda:(seo_preview(H,gemini_key()),seo_apply(H))}[MODE]()

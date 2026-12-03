@@ -19,10 +19,11 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           LINK: ${{ vars.DESC_LINK }}
           LINE: ${{ vars.DESC_LINE }}
+          MAXAPPLY: ${{ vars.LINK_MAX || '120' }}
           MODE: ${{ github.event.inputs.mode || vars.DESC_DAILY_MODE || 'none' }}
         run: |
           git config user.name bot; git config user.email bot@users.noreply.github.com
           if [ "$MODE" = none ]; then echo skip; exit 0; fi
           python3 desc.py || echo failed
-          git add docs/desc_*.json docs/seo_*.json || true
+          git add docs/desc_*.json docs/seo_*.json docs/link_log.json || true
           git commit -qm "desc $MODE" && (git push -q || (git pull -q --rebase && git push -q)) || true
