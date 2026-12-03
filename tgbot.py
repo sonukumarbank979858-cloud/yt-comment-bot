@@ -27,7 +27,9 @@ HELP="""SEA सहायक बॉट — आदेश:
 /comments_off  /comments_on — कमेंट बॉट रोकें/चालू
 /run_seo — SEO अभी चलाएँ
 /run_comments — कमेंट जाँच अभी
-/run_copy — कॉपी जाँच अभी"""
+/run_copy — कॉपी जाँच अभी
+/link_run — विवरण में ऐप लिंक अभी जोड़ें (120 वीडियो)
+/link_status — कितने वीडियो में लिंक लगा"""
 def handle(c,txt):
     cmd=txt.split()[0].split("@")[0].lower()
     if cmd in("/start","/help"): return say(c,HELP)
@@ -41,6 +43,10 @@ def handle(c,txt):
     if cmd=="/copies":
         it=load("docs/copies.json").get("items",[])[:10]
         return say(c,"\n\n".join(f"• {i.get('title')}\n  चैनल: {i.get('channel')}\n  {i.get('url')}\n  {i.get('where','')}" for i in it) or "अभी कोई संदिग्ध कॉपी नहीं मिली।")
+    if cmd=="/link_run":
+        o=gh("workflow","run","desc.yml","--ref","main","-f","mode=link"); return say(c,"लिंक जोड़ना शुरू ✅ (~2 मिनट में 120 वीडियो) "+o[:150])
+    if cmd=="/link_status":
+        d=load("docs/link_log.json"); return say(c,f"लिंक लगा: {d.get('withLink','?')} / {d.get('total','?')} वीडियो\nअपडेट: {d.get('updated','?')}")
     for k,w in WF.items():
         if cmd==f"/{k}_off": gh("workflow","disable",w); return say(c,f"{k} बंद किया ✅")
         if cmd==f"/{k}_on": gh("workflow","enable",w); gh("workflow","run",w,"--ref","main"); return say(c,f"{k} चालू किया ✅")
