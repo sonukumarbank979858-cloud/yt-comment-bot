@@ -1,0 +1,22 @@
+name: telegram-control
+on:
+  schedule: [{cron: "23 */6 * * *"}]
+  workflow_dispatch:
+permissions: {contents: read, actions: write}
+concurrency: {group: tg, cancel-in-progress: true}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: listen to Telegram (~5.7 h)
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          OWNER_CHAT: ${{ vars.OWNER_CHAT }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tgbot.py || echo failed
+      - name: restart
+        if: always()
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh workflow run tg.yml --ref main -R ${{ github.repository }} || true
