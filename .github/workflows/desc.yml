@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode: {description: "preview | apply | seo_preview | seo_apply", default: "preview"}
-  schedule: [{cron: "30 20 * * *"}]
+  schedule: [{cron: "40 8 * * *"}]
 permissions: {contents: write}
 concurrency: {group: desc, cancel-in-progress: false}
 jobs:
