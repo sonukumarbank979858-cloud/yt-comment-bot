@@ -8,7 +8,7 @@ permissions: {contents: write, actions: write}
 concurrency: {group: auto, cancel-in-progress: false}
 jobs:
   run:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, lns-agent-in]
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
