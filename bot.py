@@ -5,7 +5,9 @@ def http(url, data=None, headers={}, method=None):
     if isinstance(data,dict): data=json.dumps(data).encode(); headers={**headers,"Content-Type":"application/json"}
     elif isinstance(data,str): data=data.encode(); headers={**headers,"Content-Type":"application/x-www-form-urlencoded"}
     r=urllib.request.Request(url,data=data,headers=headers,method=method)
-    with urllib.request.urlopen(r,timeout=60) as f: return json.loads(f.read() or b"{}")
+    try:
+        with urllib.request.urlopen(r,timeout=60) as f: return json.loads(f.read() or b"{}")
+    except urllib.error.HTTPError as e: print("HTTP",e.code,url.split("?")[0],e.read()[:400]); raise
 def token():
     d=urllib.parse.urlencode({"client_id":os.environ["YT_CLIENT_ID"],"client_secret":os.environ["YT_CLIENT_SECRET"],
         "refresh_token":os.environ["YT_REFRESH_TOKEN"],"grant_type":"refresh_token"})
