@@ -3,11 +3,11 @@ on:
   schedule: [{cron: "*/30 * * * *"}]
   workflow_dispatch:
 permissions: {contents: write}
-concurrency: {group: bot, cancel-in-progress: false}
+concurrency: {group: bot, cancel-in-progress: true}
 jobs:
   run:
     runs-on: [self-hosted, lns-agent-in]
-    timeout-minutes: 350
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: watch comments (every 2 min, ~5.5 h)
@@ -17,11 +17,11 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
           git config user.name bot; git config user.email bot@users.noreply.github.com
-          end=$((SECONDS+19800))
+          end=$((SECONDS+1680))
           while [ $SECONDS -lt $end ]; do
             git pull -q --rebase || true
             python3 bot.py || echo "run failed"
             git add docs/comments.json
             git commit -qm "update" && (git push -q || (git pull -q --rebase && git push -q)) || true
-            sleep 120
+            sleep 600
           done
